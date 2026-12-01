@@ -2,8 +2,8 @@
 """Create and validate self-contained, no-history inputs for analysis agents.
 
 The optimization is deliberately conservative.  Role projections copy the
-normalized context byte-for-byte at the JSON value level and remove only the
-normalizer-only ``firstRoundTrace`` plus role-irrelevant future-planning lists.
+retained normalized records exactly. Legacy v1 omits trace and planning lists.
+Opt-in v2 selects focused-role roots and retains complete dependency owners.
 Unknown context shapes or dangling canonical references automatically expand
 to a compact full-context fallback.
 """
@@ -420,6 +420,14 @@ def _context_fallback_reason(context: dict[str, Any], role: str) -> str | None:
     return None
 
 
+def focused_profile(role: str, version: str) -> str:
+    if version == "v1" or (version == "v2" and role in REVIEW_ROLES):
+        return ROLE_PROFILE[role]
+    if version == "v2" and role in FOCUSED_ROLES:
+        return f"{role}-v2"
+    raise AgentInputError(f"unsupported role projection: {role} {version}")
+
+
 def build_context_projection(
     context: dict[str, Any],
     request: dict[str, Any],
@@ -427,19 +435,32 @@ def build_context_projection(
     *,
     base_context_ref: str,
     base_file_sha256: str,
+    profile: str | None = None,
 ) -> tuple[dict[str, Any], str, str | None]:
     if role not in CONTEXT_ROLES:
         raise AgentInputError(f"role does not accept normalized context: {role}")
+    if profile is None:
+        profile = ROLE_PROFILE[role]
+    is_v2 = role in FOCUSED_ROLES and profile == focused_profile(role, "v2")
+    if not is_v2 and profile != ROLE_PROFILE[role]:
+        raise AgentInputError(f"unsupported projection profile for {role}: {profile}")
     _validate_authoritative_context(context, request)
     fallback_reason = _context_fallback_reason(context, role)
-    projected = copy.deepcopy(context)
-    if fallback_reason is None:
+    selected = context
+    if is_v2 and fallback_reason is None:
+        from focused_projection import narrow
+        narrowed, fallback_reason = narrow(context, role)
+        if narrowed is not None:
+            selected = narrowed
+    projected = copy.deepcopy(selected)
+    if not is_v2 and fallback_reason is None:
         projected.pop("firstRoundTrace", None)
         if role not in KEEP_PLANNED_ASSETS:
             projected.pop("plannedAssets", None)
         if role not in KEEP_REUSE_CANDIDATES:
             projected.pop("reuseCandidates", None)
 
+    if fallback_reason is None:
         base_ids = collect_canonical_ids(context)
         projected_ids = collect_canonical_ids(projected)
         referenced_base_ids = {
@@ -461,7 +482,7 @@ def build_context_projection(
     projected["projection"] = {
         "version": "0.1",
         "agentRole": role,
-        "profile": ROLE_PROFILE[role],
+        "profile": profile,
         "mode": mode,
         "baseContextCanonicalSha256": canonical_sha256(context),
         "omittedSections": (
@@ -475,6 +496,15 @@ def build_context_projection(
         ),
         "fallbackReason": fallback_reason,
     }
+    if is_v2 and mode == "projected":
+        from focused_projection import deferred_records
+        deferred = deferred_records(context, projected)
+        if deferred:
+            projected["projection"]["deferredRecords"] = deferred
+            projected["notice"] += (
+                " Deferred records are indexed here for discovery, not available as finding subjects. "
+                "If a deferred observation could change your conclusion, ask the coordinator for a wider v1 packet."
+            )
     return projected, mode, fallback_reason
 
 
@@ -834,13 +864,14 @@ def validate_role_packet(
                     str(role),
                     base_context_ref=request_relative(request_root, base_path),
                     base_file_sha256=sha256_file(base_path),
+                    profile=context_binding["profile"],
                 )
                 expected_context_binding = {
                     "ref": context_binding["ref"],
                     "fileSha256": sha256_file(context_path),
                     "canonicalSha256": canonical_sha256(projected),
                     "baseContextCanonicalSha256": canonical_sha256(base),
-                    "profile": ROLE_PROFILE[str(role)],
+                    "profile": rebuilt["projection"]["profile"],
                     "mode": mode,
                 }
                 if projected != rebuilt:
@@ -1024,6 +1055,7 @@ def prepare_packets(
     role_cards_path: Path,
     packet_schema_path: Path,
     role_attachments: Mapping[str, Sequence[tuple[str, Path]]] | None = None,
+    focused_projection: str = "v1",
 ) -> dict[str, Any]:
     request_path = request_path.resolve()
     request_root = request_path.parent
@@ -1041,6 +1073,8 @@ def prepare_packets(
 
     _, cards_by_role = load_role_cards(role_cards_path)
     packet_schema = load_json(packet_schema_path)
+    if focused_projection not in {"v1", "v2"}:
+        raise AgentInputError(f"unsupported focused projection: {focused_projection}")
     if not roles:
         roles = DISCOVERY_ROLES + FOCUSED_ROLES
     if len(set(roles)) != len(roles) or any(role not in ALL_ROLES for role in roles):
@@ -1123,6 +1157,7 @@ def prepare_packets(
                 role,
                 base_context_ref=base_context_ref,
                 base_file_sha256=base_context_file_sha,
+                profile=focused_profile(role, focused_projection),
             )
             projected_path = projection_dir / f"{role}.json"
             atomic_write_json(projected_path, projected)
@@ -1131,7 +1166,7 @@ def prepare_packets(
                 "fileSha256": sha256_file(projected_path),
                 "canonicalSha256": canonical_sha256(projected),
                 "baseContextCanonicalSha256": canonical_sha256(base_context),
-                "profile": ROLE_PROFILE[role],
+                "profile": projected["projection"]["profile"],
                 "mode": mode,
             }
             context_bytes = projected_path.stat().st_size
@@ -1284,6 +1319,8 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("request_packet", type=Path)
     prepare.add_argument("--output-dir", type=Path, required=True)
     prepare.add_argument("--context", type=Path)
+    prepare.add_argument("--focused-projection", choices=("v1", "v2"), default="v1",
+                         help="focused-role selection policy; review-role contexts always use v1")
     prepare.add_argument("--role", action="append", choices=ALL_ROLES, default=[])
     prepare.add_argument("--include-review", action="store_true")
     prepare.add_argument("--draft-requirement", type=Path)
@@ -1343,6 +1380,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 role_cards_path=DEFAULT_ROLE_CARDS,
                 packet_schema_path=DEFAULT_PACKET_SCHEMA,
                 role_attachments=role_attachments,
+                focused_projection=args.focused_projection,
             )
             print(json.dumps(output, ensure_ascii=False, indent=2, allow_nan=False))
             return 0

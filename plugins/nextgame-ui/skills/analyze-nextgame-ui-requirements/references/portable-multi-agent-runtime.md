@@ -48,7 +48,7 @@ Each runtime adapter must provide these operations:
 
 After the accepted requirement gate, the coordinator creates and validates `accepted-build-view.json` as a separate protected step. Build planning receives only this View and proceeds only when `mode` is `projected` and `buildAllowed` is `true`; full fallback or incomplete coverage stops. Bundle validators continue to read the complete accepted Requirement together with the View.
 
-The build phase remains a separate authorization boundary. After build, compile, save, preview, and normalized Unreal readback, stop again for the user's independent acceptance before producing program handoff or documentation.
+Build authorization and post-build result acceptance have separate gates. After compile, save, verification, preview and normalized Unreal readback, present the concrete result. For acceptance 0.1 (default), stop and wait for a later direct user confirmation. The [one-request delegated result-acceptance contract](../../document-nextgame-umg/references/delegated-result-acceptance.md) defines when the primary coordinator may review the presented result under acceptance 0.2 before program handoff or documentation.
 
 ## Failure and fallback
 

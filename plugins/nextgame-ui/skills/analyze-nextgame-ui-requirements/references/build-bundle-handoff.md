@@ -30,7 +30,7 @@ The downstream planning/build workflow owns:
 - Unreal mutation, compilation, saving, preview, and `verification.json`;
 - normalized `unreal-widget-readback.json` for a requirement-driven production build.
 
-After that build result has been presented, the primary coordinating Agent may own `ui-build-acceptance.json`, but only in a later turn after a direct user message explicitly accepts the concrete UMG result. For an accepted requirement-driven production build with that current authorization, the documentation workflow then owns `ui-program-handoff.json`, its derived `program-document-content.json`, and the UMG explanation DOCX. The DOCX is written beneath the user-configured documentation root rather than fabricated during analysis.
+After presentation, the primary coordinating Agent records and validates `ui-build-acceptance.json` under the applicable [result-acceptance route](../../document-nextgame-umg/references/delegated-result-acceptance.md). For an accepted requirement-driven production build with that current authorization, the documentation workflow then owns `ui-program-handoff.json`, its derived `program-document-content.json`, and the UMG explanation DOCX. The DOCX is written beneath the user-configured documentation root.
 
 Do not create placeholder success results during analysis. A missing downstream file means the work has not reached that phase.
 
@@ -229,12 +229,12 @@ Use `--requirement <ui-requirement.json>` only to override `bundle.requirement.p
 The formal requirement-driven production chain is:
 
 ```text
-raw evidence -> requirement review -> build, verification and normalized Unreal readback -> present concrete UMG result -> later user acceptance -> program handoff -> DOCX render and visual QA
+raw evidence -> requirement review -> build, verification and normalized Unreal readback -> present concrete UMG result -> versioned post-build result acceptance -> program handoff -> DOCX render and visual QA
 ```
 
 Run the documentation stage by default only for an accepted requirement-driven production build. Skip it when the user explicitly excludes documentation. Prototype work and legacy standalone `UILayoutSpec` work do not produce the formal program-facing UMG explanation document.
 
-After build verification and final readback succeed, the build Agent must first present all built asset paths, preview screenshots, the actual WidgetTree and key-property checks, plus every warning and deviation, then end that turn. It must not create a handoff or DOCX. A later direct user message must explicitly accept that presented result. Only then may the primary coordinating Agent create and validate `ui-build-acceptance.json` and invoke `$document-nextgame-umg`.
+After build verification and final readback succeed, the build Agent presents all built asset paths, preview screenshots, the actual WidgetTree and key-property checks, plus every warning and deviation. For acceptance 0.1 (default), end that turn and await a later direct user message accepting the presented result. Acceptance 0.2 requires the primary coordinator to review that result under the [one-request delegated result-acceptance contract](../../document-nextgame-umg/references/delegated-result-acceptance.md), including its grant, result review and single-use consumption records. The primary coordinating Agent validates `ui-build-acceptance.json` before invoking `$document-nextgame-umg`.
 
 The documentation workflow must read all three authoritative data sources:
 
@@ -244,7 +244,7 @@ The documentation workflow must read all three authoritative data sources:
 
 It must also require the independent `ui-build-acceptance.json` as the fourth authorization input. That artifact binds the exact current Requirement, Bundle, Readback, reviewed asset IDs, and reviewed asset paths; it is authorization evidence, not another source of UI meaning or implemented facts. The requirement-review decision cannot substitute for it, and the documentation Agent may never create or infer it. Document-content generation and final DOCX verification each re-read all four current files and rerun the complete gate; an old handoff and old acceptance cannot authorize documentation after a source changes.
 
-Any asset mutation, compile/save rerun, Bundle change, preview replacement or re-verification, or Readback change invalidates the prior acceptance. Regenerate the finalized Bundle and Readback as applicable, present the revised result, and wait for a new direct user confirmation. Prototype and legacy standalone builds, and production tasks whose user explicitly excludes documentation, do not create this acceptance artifact.
+Any asset mutation, compile/save rerun, Bundle change, preview replacement or re-verification, or Readback change invalidates the prior acceptance. Regenerate the finalized Bundle and Readback as applicable and present the revised result. Obtain a new direct user confirmation or a new specific user grant under the [one-request delegated result-acceptance contract](../../document-nextgame-umg/references/delegated-result-acceptance.md). A consumed grant covers only its original frozen result. Prototype and legacy standalone builds, and production tasks whose user explicitly excludes documentation, do not create this acceptance artifact.
 
 Never generate a final UI explanation document from the screenshot or UILayoutSpec alone. Doing so would lose inferred state meaning, approval provenance, cross-asset relationships, and implementation deviations.
 

@@ -1,6 +1,6 @@
 {
   "name": "nextgame-ui",
-  "version": "0.1.0+codex.20261111.uiquality2",
+  "version": "0.1.0+codex.20261130.workflow2",
   "description": "Reverse existing UMG into state-audited Figma prototypes, receive design contracts or analyze UI references, build Unreal UMG, refine art, and verify results before program handoff.",
   "homepage": "https://github.com/Dedemzh-bot/NextGameUIUMG",
   "repository": "https://github.com/Dedemzh-bot/NextGameUIUMG",

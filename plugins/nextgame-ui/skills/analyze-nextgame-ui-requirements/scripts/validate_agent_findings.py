@@ -186,6 +186,7 @@ def validate_agent_findings(
                             str(role),
                             base_context_ref=base_path.relative_to(request_root).as_posix(),
                             base_file_sha256=sha256_file(base_path),
+                            profile=projection.get("profile"),
                         )
                         if context != rebuilt:
                             errors.append(issue("findings.context_projection_stale", "$.contextDigest", "Projected context is not the deterministic projection of its bound authoritative context."))

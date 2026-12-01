@@ -17,6 +17,8 @@ Before analyzing or changing a composed widget, apply [Slot recognition and comp
 
 Before planning, execution or verification, read the applicable [production fidelity checks](references/production-fidelity-checks.md). Existing rule packs route the matching duties; keep accepted-property coverage and missing visual evidence explicit.
 
+For shared components with captured consumer data, run `python -B scripts/select_preview_hosts.py --project-root <project> --input <recipe.json>` to select fixed, AutoSize and stretched hosts for inspection. The recipe specifies taskRoot (project-relative), index and design; observations, captures and geometryPattern are optional evidence for ranking hosts. Inspect representative pages at their real sizes. Treat missing captures or measurements as open items.
+
 Create prototype or explicitly authorized formal UMG assets. Treat image interpretation, component selection, layout planning, Editor mutation, and validation as separate stages so project-specific components and standards can evolve without changing the workflow.
 
 For material-backed effects, first match the lightweight [material reference catalog](references/material-reference-catalog.md) and verify candidate existence, then read only the relevant family's actual material data. The routed `material.reference-discovery` and `material.instance-variants` rules require read-only reuse or a new sequential instance per root Material for changed presets; never modify an existing instance to serve a new direction, full range or mask. Reference-learning requests are read-only maintenance, not authorization to rebuild the reference Widgets.
