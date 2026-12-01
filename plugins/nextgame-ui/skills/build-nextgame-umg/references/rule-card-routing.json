@@ -1,6 +1,6 @@
 {
   "version": "0.1",
-  "ruleIndexVersion": "0.29",
+  "ruleIndexVersion": "0.31",
   "cards": [
     {"ruleId": "prototype.asset-path", "selfContained": true, "detailRefs": []},
     {"ruleId": "prototype.asset-name", "selfContained": true, "detailRefs": []},
@@ -84,7 +84,11 @@
           "heading": "## Dependencies and structural conflicts"
         }
       ]
-    }
+    },
+    {"ruleId": "existing-quality.source-bound-anchors", "selfContained": false, "detailRefs": [{"file": "existing-quality-audit.md", "heading": "## Opt-in scope and boundaries"}, {"file": "existing-quality-audit.md", "heading": "## Source-bound anchor intent"}]},
+    {"ruleId": "existing-quality.library-fonts", "selfContained": false, "detailRefs": [{"file": "existing-quality-audit.md", "heading": "## Frozen existing-library fonts"}, {"file": "existing-quality-audit.md", "heading": "## Input files and CLI"}]},
+    {"ruleId": "existing-quality.obsolete-decoration", "selfContained": false, "detailRefs": [{"file": "existing-quality-audit.md", "heading": "## Obsolete static decoration"}]},
+    {"ruleId": "existing-quality.passive-text-visibility", "selfContained": false, "detailRefs": [{"file": "existing-quality-audit.md", "heading": "## Passive text hit testing in version 2"}, {"file": "existing-quality-audit.md", "heading": "## Opt-in scope and boundaries"}, {"file": "common-widget-rules.md", "heading": "## Passive-component hit testing"}]}
   ],
   "workflowGuards": [
     {"id": "workflow.composition-scale-review", "stages": ["build-planning", "build-execution", "build-verification"], "severity": "error", "summary": "Preserve and use Slot composition; reject revision-bearing new names; inspect descendant sizing and actual compressed results independently of static checks.", "detailRefs": [{"file": "shared-widget-reuse.md", "heading": "## Slot recognition and composition decisions"}, {"file": "visual-presentation-rules.md", "heading": "## Whole-component proportional scaling"}, {"file": "widget-component-naming.md", "heading": "## Revision-free creation names"}, {"file": "requirement-build-handoff.md", "heading": "## Complete-child proportional scaling"}]},

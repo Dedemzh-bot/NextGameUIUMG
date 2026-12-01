@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextgame.local/schemas/existing-quality-audit-2.json",
+  "title": "Read-only existing quality audit/1 and /2 inputs; v2 adds native passive text visibility, no execution authority",
+  "oneOf": [{"$ref": "#/$defs/policy"}, {"$ref": "#/$defs/inventory"}],
+  "$defs": {
+    "binding": {
+      "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+      "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+    },
+    "policy": {"oneOf": [{"$ref": "#/$defs/policyV1"}, {"$ref": "#/$defs/policyV2"}]},
+    "policyV1": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "version", "layout", "designSource", "fontInventory", "anchorBindings"],
+      "properties": {
+        "kind": {"const": "nextgame-ui-existing-quality-policy"}, "version": {"const": "1"},
+        "layout": {"$ref": "#/$defs/binding"}, "designSource": {"$ref": "#/$defs/binding"},
+        "fontInventory": {"$ref": "#/$defs/binding"},
+        "anchorBindings": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["widgetName", "jsonPointer"],
+          "properties": {"widgetName": {"type": "string", "minLength": 1}, "jsonPointer": {"type": "string"}}
+        }}
+      }
+    },
+    "policyV2": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "version", "layout", "designSource", "fontInventory", "anchorBindings"],
+      "properties": {
+        "kind": {"const": "nextgame-ui-existing-quality-policy"}, "version": {"const": "2"},
+        "layout": {"$ref": "#/$defs/binding"}, "designSource": {"$ref": "#/$defs/binding"},
+        "fontInventory": {"$ref": "#/$defs/binding"},
+        "anchorBindings": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["widgetName", "jsonPointer"],
+          "properties": {"widgetName": {"type": "string", "minLength": 1}, "jsonPointer": {"type": "string"}}
+        }}
+      }
+    },
+    "passiveTextVisibility": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scope", "classPaths", "classificationRule", "includesUnchanged", "includesVariable", "includesZeroOpacity", "otherClassesWithFontNotVisibilityAudited", "completeForDeclaredClass", "runtimeOverridesVerified", "allPassiveComponentClassesCovered", "nodes"],
+      "properties": {
+        "scope": {"const": "exact-native-TextBlock-final-properties"},
+        "classPaths": {"const": ["/Script/UMG.TextBlock"]},
+        "classificationRule": {"$ref": "#/$defs/binding"},
+        "includesUnchanged": {"const": true}, "includesVariable": {"const": true}, "includesZeroOpacity": {"const": true},
+        "otherClassesWithFontNotVisibilityAudited": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "completeForDeclaredClass": {"const": true}, "runtimeOverridesVerified": {"const": false}, "allPassiveComponentClassesCovered": {"const": false},
+        "nodes": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["widgetName", "classPath", "isVariable", "visibility", "renderOpacity", "beforeVisibility", "hasExplicitVisibilityTarget", "status"],
+          "properties": {
+            "widgetName": {"type": "string", "minLength": 1}, "classPath": {"const": "/Script/UMG.TextBlock"},
+            "isVariable": {"type": "boolean"}, "visibility": {"type": ["string", "null"]}, "renderOpacity": {"type": ["number", "null"]},
+            "beforeVisibility": {"type": ["string", "null"]}, "hasExplicitVisibilityTarget": {"type": "boolean"}, "status": {"enum": ["passed", "blocked"]}
+          }
+        }}
+      }
+    },
+    "anchorIntent": {
+      "type": "object", "additionalProperties": false,
+      "required": ["assetPath", "widgetName", "horizontal", "vertical", "reason"],
+      "properties": {
+        "assetPath": {"type": "string", "pattern": "^/Game/"}, "widgetName": {"type": "string", "minLength": 1},
+        "horizontal": {"enum": ["left", "center", "right", "stretch"]},
+        "vertical": {"enum": ["top", "center", "bottom", "stretch"]}, "reason": {"type": "string", "pattern": "\\S"},
+        "alignment": {"type": "object", "additionalProperties": false, "required": ["x", "y"],
+          "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}}}
+      }
+    },
+    "inventory": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "version", "projectRoot", "capturedAt", "sourceEvidence", "fonts"],
+      "properties": {
+        "kind": {"const": "nextgame-ui-library-font-inventory"}, "version": {"const": "1"},
+        "projectRoot": {"type": "string", "minLength": 1}, "engineRoot": {"type": "string", "minLength": 1}, "capturedAt": {"type": "string", "minLength": 1},
+        "sourceEvidence": {"$ref": "#/$defs/binding"},
+        "fonts": {"type": "array", "minItems": 1, "items": {
+          "type": "object", "additionalProperties": false, "required": ["assetPath", "assetFile", "typefaces"],
+          "properties": {
+            "assetPath": {"type": "string", "pattern": "^/(Game|Engine)/[^.]+\\.[^.]+$"},
+            "assetFile": {"$ref": "#/$defs/binding"},
+            "typefaces": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+          }
+        }}
+      }
+    }
+  }
+}

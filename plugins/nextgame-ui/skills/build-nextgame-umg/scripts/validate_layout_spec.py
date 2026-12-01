@@ -2286,9 +2286,24 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", type=Path)
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    parser.add_argument("--quality-policy", type=Path, help="Explicit opt-in source-bound anchor/frozen-library-font audit for existing Layout 0.4; read-only, no execution authority.")
     args = parser.parse_args()
     try:
         report = validate_spec(load_json(args.spec), load_json(args.catalog), spec_path=args.spec)
+        if args.quality_policy is not None:
+            from audit_existing_quality import audit
+            try:
+                quality = audit(args.spec, args.quality_policy)
+                report["qualityAudit"] = quality
+                if quality["status"] != "review-ready":
+                    report["valid"] = False
+                    report.setdefault("errors", []).append({"code": "quality.audit.blocked", "path": "$", "message": "The opted-in quality audit has blocking issues; see qualityAudit.issues."})
+            except Exception as exc:
+                report["valid"] = False
+                report["qualityAudit"] = {"status": "invalid-input", "readOnly": True, "executionAllowed": False, "error": str(exc)}
+                report.setdefault("errors", []).append({"code": "quality.audit.invalid-input", "path": "$", "message": str(exc)})
+            if "summary" in report:
+                report["summary"]["errors"] = len(report.get("errors", []))
     except (OSError, json.JSONDecodeError) as exc:
         report = {"valid": False, "errors": [{"code": "input.read", "path": "$", "message": str(exc)}], "warnings": []}
     print(json.dumps(report, indent=2, ensure_ascii=False))
