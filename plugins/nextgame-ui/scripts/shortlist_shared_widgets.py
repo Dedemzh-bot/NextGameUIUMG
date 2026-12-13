@@ -74,6 +74,7 @@ def _issue(code: str, path: str, message: str) -> dict[str, str]:
 def validate_authoritative_registry(
     registry_path: Path = DEFAULT_REGISTRY,
     registry_schema_path: Path = DEFAULT_SCHEMA,
+    *, evidence_root: Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Fully validate the registry and linked evidence before any projection."""
 
@@ -85,6 +86,7 @@ def validate_authoritative_registry(
         registry_schema,
         registry_path=resolved_registry,
         check_linked_files=True,
+        evidence_root=evidence_root,
     )
     if report.get("valid") is not True:
         codes = ", ".join(
@@ -92,7 +94,9 @@ def validate_authoritative_registry(
             for item in report.get("errors", [])
             if isinstance(item, dict)
         ) or "unknown"
-        raise ShortlistError(f"Authoritative SharedWidgetRegistry validation failed: {codes}")
+        first = next((e.get("message") for e in report.get("errors", []) if isinstance(e, dict)), None)
+        raise ShortlistError(f"Authoritative SharedWidgetRegistry validation failed: {codes}" +
+                             (f" ({first})" if first else ""))
     return registry, report
 
 

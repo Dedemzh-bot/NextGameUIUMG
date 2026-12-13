@@ -1,5 +1,7 @@
 # NextGameUIUMG
 
+**workflow3 正式版 · 2026-12-13**　[离线工作台与四仓组装说明](scripts/workbench/README.md) · 角色输入按内容核验，组件证据按指定工程定位。
+
 NextGameUIUMG 把 NextGame 的设计接收、UMG 需求分析、构建验证、可选美术精修和程序交接规范封装成一套文件合同工作流，并为原始图文分析提供 Codex、Hermes、WorkBuddy 三种调度适配。
 
 现有设计决定通过结构化合同直接采用；缺少设计决定的图文输入经过独立分析。两种来源共用完整校验、Accepted Build View、UMG 构建和实际验收。运行时只负责派发和等待；通过校验的文件才是权威结果。

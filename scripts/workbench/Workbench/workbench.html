@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:;connect-src 'none';base-uri 'none'">
+<title>NextGame UI · 制作工作台</title>
+<style>
+:root{--bg:#eff2f4;--paper:#fff;--ink:#162833;--muted:#536675;--line:#dce4e8;--accent:#086856;--light:#dff5eb;--nav:#102431;--mono:Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}button,a,input,textarea,select{outline-offset:3px}button,a{cursor:pointer;text-decoration:none}button{border:0;background:transparent;padding:0}button:hover,a:hover{filter:brightness(.93)}svg{display:block}h1,h2,h3,p{margin:0}small,.sub{font-size:13px;color:var(--muted)}
+header{background:var(--nav);color:white}.bar{max-width:1460px;margin:auto;display:flex;gap:42px;align-items:center;height:76px;padding:0 4.2%}.brand,.tabs,.line,.controls{display:flex;align-items:center;gap:12px}.brand{white-space:nowrap;font-size:21px;letter-spacing:-.6px;font-weight:680}.brand span{color:#7fe2c2}.tabs{height:100%;gap:30px}.tabs button{height:100%;color:#b7c9d5;padding:4px 3px 0;border-bottom:3px solid transparent;font-weight:550;font-size:15px}.tabs button[aria-selected=true]{color:white;border-color:#63dfb7}.env{margin-left:auto;color:#b8cad3;font-size:13px;white-space:nowrap}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;background:#68e2b1}.env b{font:13px var(--mono);margin-left:13px;color:#88a9bb}
+main{max-width:1460px;margin:auto;padding:32px 4.2% 20px}.line{justify-content:space-between;flex-wrap:wrap;margin-bottom:20px}h1{font-size:27px;letter-spacing:.4px}h2{font-size:23px;line-height:1.4}h3{font-size:15px;font-weight:650}input,select,textarea{border:1px solid #cad7dd;background:white;border-radius:7px;padding:10px 13px;min-width:0}input:focus,select:focus,textarea:focus{outline:2px solid #19816b}input[type=search]{width:320px}.split{display:grid;grid-template-columns:minmax(264px,29%) 1fr;align-items:start;gap:22px}.panel{border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 3px 10px #23334304;overflow:hidden;min-width:0}
+#list{padding:9px;max-height:calc(100vh - 236px);min-height:350px;overflow:auto;scrollbar-width:thin}.group{padding:15px 14px 5px;color:#647886;font-size:12px;font-weight:650;letter-spacing:1.5px}.entry{width:100%;text-align:left;display:flex;align-items:center;gap:14px;border-radius:7px;padding:11px 14px;line-height:1.5}.entry:hover{background:#f0f4f6}.entry.active{background:var(--light);color:var(--accent);font-weight:650}.entry span:first-child,.mono{font:12px var(--mono);color:#718493}.active span:first-child{color:var(--accent)}.entry:after{content:"›";margin-left:auto;color:#81929c;font-size:16px}.entry.active:after{color:var(--accent)}.entry.rule{align-items:start;gap:4px;flex-direction:column}.entry.rule:after{display:none}
+.banner{background:linear-gradient(112deg,#143841,#102733);color:white;position:relative;padding:30px 32px 34px;min-height:179px;isolation:isolate}.banner h2{font-size:29px;letter-spacing:.7px;margin:11px 0 5px}.banner p{color:#c7dadd;max-width:72%;font-size:15px}.banner .eyebrow{font:600 12px var(--mono);color:#89e6c4;letter-spacing:1.7px}.motif{width:275px;position:absolute;right:-4px;top:-13px;z-index:-1;opacity:.9}
+.body{padding:26px 30px}.spec{display:grid;grid-template-columns:1fr 1fr;gap:20px}.spec section{padding:0 18px 0 0}.spec section+section{padding-left:26px;border-left:1px solid var(--line)}.spec p,.note p{margin-top:6px;color:#405666;line-height:1.8}.tag{display:inline-block;padding:3px 9px;border-radius:6px;font-size:12px;background:#eaf2f3;color:#315260}.note{padding:15px 19px;margin:22px 0;background:#f2f7f7;border-left:3px solid #368977;border-radius:3px 7px 7px 3px}
+.btn{padding:9px 16px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:7px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.btn.alt{background:white;color:#274656;border-color:#cbd8df}.controls{gap:9px;flex-wrap:wrap}.source{display:flex;gap:15px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:21px}.code{display:flex;align-items:center;gap:14px;background:#132a37;color:#ccf1e1;padding:12px 16px;border-radius:8px;margin-top:9px}.code code{font:13px/1.7 var(--mono);overflow-wrap:anywhere;flex:1}.code button{background:#ffffff15;padding:6px 12px;border-radius:5px;color:white;flex-shrink:0}.path{overflow-wrap:anywhere;font:13px/1.65 var(--mono);color:var(--muted);flex:1;min-width:150px}
+.detail{padding:28px 31px}.ruletext{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;font:14px/1.9 "Microsoft YaHei",sans-serif;color:#2f495c;max-height:calc(100vh - 420px);min-height:180px;overflow:auto;padding-right:10px}
+footer{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;margin-top:19px;font-size:12px;color:var(--muted)}footer button{text-decoration:underline;text-underline-offset:3px;color:#196458}.status{border:1px solid #d3dee4;padding:20px 24px;border-radius:10px;margin-top:18px;background:#fff}.status p{margin-top:8px}
+#review .panel{padding:24px 28px}.formhead{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}label{display:flex;flex-direction:column;gap:6px;font-weight:550}label input{font-weight:400}.item{display:grid;grid-template-columns:1fr minmax(260px,40%);gap:26px;padding:22px 0;border-top:1px solid var(--line)}.item h3{margin-bottom:6px}.item p{color:#496071}.field{display:flex;gap:8px;flex-direction:column}.item select,.item textarea{padding:7px 10px;line-height:1.5;resize:vertical}.item select[data-state=issue]{color:#9e371e;background:#fff2ee}.item select[data-state=evidence]{background:var(--light);color:var(--accent)}.sticky{position:sticky;top:0;background:var(--bg);z-index:2;padding:9px 0 13px}.sticky .line{margin:0}.empty{padding:30px;color:var(--muted)}#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#071e28;color:white;box-shadow:0 10px 25px #08233330;padding:10px 24px;border-radius:8px;z-index:3}progress{accent-color:var(--accent);height:10px;width:110px;vertical-align:middle;margin-right:12px}
+[hidden]{display:none!important}
+@media(max-width:940px){.bar{gap:18px}.env b{display:none}.tabs{gap:12px}.motif{opacity:.4;width:210px}.banner p{max-width:90%}.split{gap:14px}.body,.detail{padding:22px}.entry{padding:10px}.spec{gap:5px}}
+@media(max-width:740px){.bar{height:auto;flex-wrap:wrap;padding-top:14px;gap:3px}.tabs{order:3;width:100%;height:52px;gap:24px}.tabs button{font-size:14px}.env{font-size:12px}.brand{font-size:18px}.split,.item,.formhead,.spec{grid-template-columns:1fr;gap:16px}#list{min-height:0;max-height:215px}.spec section+section{border:0;padding:0}main{padding-top:17px}.banner{padding:23px}.banner h2{font-size:24px}.line{gap:14px}.controls{width:100%}input[type=search]{flex:1;width:145px}h1{font-size:23px}.ruletext{max-height:none}.sticky{position:static}#review .panel{padding:15px}.motif{right:-68px;opacity:.22}.body,.detail{padding:18px}}
+.banner{overflow:hidden}
+.entry:focus-visible,.tabs button:focus-visible,.btn:focus-visible{outline:2px solid #19816b;outline-offset:-3px}
+.tabs button:focus-visible{outline-color:#94f5cf}
+@media(min-width:741px){#list{max-height:calc(100vh - 265px)}}
+</style></head>
+<body><header><div class="bar">
+<div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#7ce4bd" d="M2 29V7l8-4 16 18v-9l8-4v21l-8 4-16-18v10z"/><path fill="#d6fff1" d="m18 7 8-4 6 3-8 4zM4 31l8-4 6 3-8 4z"/></svg><div>NextGame <span>UI</span></div></div>
+<nav class="tabs" aria-label="工作台"><button data-mode="tools" aria-selected="true">工具导航</button><button data-mode="rules">规范检索</button><button data-mode="review">制作评审</button></nav>
+<div class="env"><i class="dot"></i>正式版<b>WORKFLOW 03</b></div>
+</div></header><main>
+<div id="browse"><div class="line"><div><h1 id="heading">制作工具</h1><div class="sub" id="count"></div></div>
+<div class="controls"><select id="filter" aria-label="筛选来源"></select><input type="search" id="search" autocomplete="off" aria-label="搜索" placeholder="搜索工具、技能或任务"></div></div>
+<div class="split"><aside id="list" class="panel" aria-label="结果列表"></aside><article id="detail" class="panel" aria-live="polite"></article></div></div>
+<div id="review" hidden>
+<div class="sticky"><div class="line"><div><h1>制作评审</h1><div class="sub"><progress id="progress" value="0" max="8"></progress><span id="counter"></span></div></div>
+<div class="controls"><button class="btn alt" id="open">导入记录</button><input type="file" accept=".json" hidden id="file"><button class="btn" id="save">导出记录 ↓</button></div></div></div>
+<div class="panel"><div class="formhead"><label>页面或资产<input id="page" placeholder="填写稳定标识"></label><label>修订<input id="rev" placeholder="对应合同与交付版本"></label></div>
+<p class="sub">NG-UI-GOV-010 · 增补 1.0.0 · 草案。当前页面仅临时保留填写内容，离开前请导出。记录不授予发布或资产写入权限。</p>
+<div id="rows"></div></div></div>
+<footer><div id="version"></div><div>生成时的诊断快照　<button id="show" aria-expanded="false"></button></div></footer>
+<section id="status" class="status" hidden><h3>跨包诊断　<span class="tag">只读</span></h3><div id="findings"></div></section>
+</main>
+<template id="art"><svg aria-hidden="true" viewBox="0 0 300 224" class="motif"><defs><pattern id="mesh" width="24" height="14" patternUnits="userSpaceOnUse"><path d="m0 0 24 14M24 0 0 14" stroke="#91dcce" opacity=".28" stroke-width=".6"/></pattern><linearGradient id="tile" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#79ecca"/><stop offset="1" stop-color="#30867e"/></linearGradient></defs><path fill="url(#mesh)" d="M0 0H300V224H0z"/><g stroke="#71d4bf" stroke-width="1.5" stroke-linejoin="round"><path fill="#1e4c56" d="m150 92 84 45-84 46-84-46z"/><path fill="#215c61" d="m150 65 84 45-84 46-84-46z"/><path fill="url(#tile)" d="m150 37 84 45-84 46-84-46z"/><path fill="none" d="M66 82v55m84-9v55m84-101v55" stroke-dasharray="3 4"/><path stroke="#d2ffed" stroke-width="2" d="m113 82 37-19 38 19-38 20z" fill="#244c51"/><path fill="none" d="m134 82 16-8 16 8-16 8z" stroke="#b1f6d4"/></g></svg></template>
+<div role="status" hidden id="toast"></div>
+<script id="catalog" type="application/json">__WORKSPACE__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), DB=JSON.parse($("catalog").textContent);
+const el=(tag,text,cls="")=>{let node=document.createElement(tag);node.className=cls;if(text!=null)node.textContent=text;return node};
+let mode="tools", chosen=null, dirty=false, timeout;
+const notices={"plugin.installation_unverified":"未指定安装副本，当前只检查了发布源码。","consumer.lock_stale_or_unverified":"设计端仍锁定旧插件。迁移前需要核对兼容性。","library.production_pending":"公共库仍缺切图、资源入库和引擎表现的完整证据。"};
+function toast(text){$("toast").textContent=text;$("toast").hidden=false;clearTimeout(timeout);timeout=setTimeout(()=>$("toast").hidden=true,3000)}
+function command(parent,cmd){
+ const bar=el("div",null,"code"),value=el("code",cmd),copy=el("button","复制命令");
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(cmd);toast("命令已复制，请在工具组根目录执行")}catch{let range=document.createRange();range.selectNodeContents(value);getSelection().removeAllRanges();getSelection().addRange(range);toast("命令已选中，请按 Ctrl+C")}};
+ bar.append(value,copy);parent.append(bar)
+}
+function source(parent,path){
+ let box=el("div",null,"source"),link=el("a","查看原文 ↗","btn alt");link.href=path.split("/").map(encodeURIComponent).join("/");link.target="_blank";link.rel="noopener";box.append(el("span",path,"path"),link);parent.append(box)
+}
+function detail(r){
+ let area=$("detail");area.replaceChildren();
+ if(!r){area.append(el("p","未找到匹配项。请调整来源或缩短关键词。","empty"));return}
+ if(mode==="rules"){
+ const box=el("section",null,"detail");box.append(el("span",r.domain.toUpperCase()+"   /   "+r.id,"tag"),el("h2",r.title),el("pre",r.text.slice(r.text.indexOf("\n")+1).trim(),"ruletext"));
+ command(box,"python -B -X utf8 nextgame_ui.py rules "+r.domain+" "+r.id);source(box,r.source);area.append(box);return
+ }
+ const hero=el("div",null,"banner"),body=el("div",null,"body"),index=DB.routes.indexOf(r)+1;
+ hero.append($("art").content.cloneNode(true),el("div","TOOL "+String(index).padStart(2,"0")+"  /  "+r.group,"eyebrow"),el("h2",r.title),el("p",r.use));
+ const spec=el("div",null,"spec");for(let [lbl,content] of [["需要准备",r.input],["交付内容",r.output]]){const block=el("section");block.append(el("h3",lbl),el("p",content));spec.append(block)}
+ const note=el("div",null,"note");note.append(el("h3","使用边界"),el("p",r.limit));body.append(spec,note);
+ if(r.command){
+ body.append(el("h3","在工具组根目录执行"));
+ if(r.id==="library"){for(const key of DB.queries)command(body,"python -B -X utf8 nextgame_ui.py component "+key)}
+ else command(body,r.command);
+ }else if(r.source.endsWith("/SKILL.md")){body.append(el("h3","本地技能说明"),el("p","查看下方源文件。宿主中已安装的技能可能仍是旧版。","sub"))}
+ source(body,r.source);area.append(hero,body)
+}
+function showList(){
+ let isRule=mode==="rules", data=isRule?DB.rules:DB.routes, kw=$("search").value.trim().toLowerCase(),filter=$("filter").value;
+ let entries=data.filter(r=>(!filter||filter===(r.domain||r.group))&&(!kw||searchText.get(r).includes(kw)));
+ chosen=entries[0];
+ $("count").textContent=isRule?entries.length+" 条来源记录 · 设计与美术分别索引":entries.length+" 个入口 · "+DB.routes.filter(r=>r.source.endsWith("/SKILL.md")).length+" 个插件技能";
+ let list=$("list");list.replaceChildren();list.scrollTop=0;let lastGroup="";
+ for(let r of entries){
+ let g=r.group||(r.domain==="design"?"设计规范":"美术规范");if(lastGroup!==g){list.append(el("div",g,"group"));lastGroup=g}
+ const item=el("button",null,"entry"+(isRule?" rule":"")+(r===chosen?" active":""));
+ item.append(el("span",isRule?r.id:String(data.indexOf(r)+1).padStart(2,"0")),el("span",r.title));
+ item.onclick=()=>{list.querySelector(".active")?.classList.remove("active");item.classList.add("active");chosen=r;detail(r)};
+ list.append(item)
+ }
+ detail(chosen)
+}
+function switchMode(newMode){
+ mode=newMode;document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.mode===mode)));
+ $("browse").hidden=mode==="review";$("review").hidden=!$("browse").hidden;
+ if(mode==="review")return;
+ let isRule=mode==="rules";$("heading").textContent=isRule?"规范检索":"制作工具";$("search").value="";
+ $("search").placeholder=isRule?"输入规则 ID、标题或正文":"搜索工具、技能或任务";
+ const f=$("filter");f.replaceChildren(new Option(isRule?"全部来源":"全部阶段",""));
+ const choices=isRule?[["design","设计规范"],["art","美术规范"]]:Array.from(new Set(DB.routes.map(r=>r.group)),x=>[x,x]);
+ for(let [value,text] of choices)f.add(new Option(text,value));chosen=null;showList()
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>switchMode(b.dataset.mode));
+$("search").oninput=showList;$("filter").onchange=showList;
+$("version").textContent="NextGame UI   /   "+DB.plugin+"   ·   正式版 · 本地快照";
+$("show").textContent=DB.pending.length+" 项待核实";$("show").onclick=()=>{$("status").hidden=!$("status").hidden;$("show").setAttribute("aria-expanded",String(!$("status").hidden));if(!$("status").hidden)$("status").scrollIntoView({block:"nearest"})};
+for(let p of DB.pending)$("findings").append(el("p",notices[p]||p));command($("status"),"python -B -X utf8 nextgame_ui.py doctor");
+const fields=new Map(),states={open:"待补",evidence:"有证据",issue:"发现问题",na:"不适用"};
+for(let [i,c] of DB.guide.checks.entries()){
+ let row=el("div",null,"item"),desc=el("div"),form=el("div",null,"field"),s=el("select"),t=el("textarea");
+ for(let [v,label] of Object.entries(states))s.add(new Option(label,v));s.setAttribute("aria-label",c.title+"的状态");
+ t.placeholder="来源与观察、问题或不适用理由";t.setAttribute("aria-label",c.title+"的说明");t.rows=2;
+ desc.append(el("h3","0"+(i+1)+"　"+c.title),el("p",c.detail));form.append(s,t);row.append(desc,form);
+ $("rows").append(row);fields.set(c.id,{s,t})
+}
+function progress(){let count=0,issues=0;for(let {s,t} of fields.values()){s.dataset.state=s.value;if(s.value!=="open"&&t.value.trim())count++;if(s.value==="issue")issues++}
+ $("progress").value=count;$("counter").textContent="已记录 "+count+" / "+fields.size+"　发现问题 "+issues+" 项"}
+$("review").oninput=e=>{if(e.target===$("file"))return;dirty=true;progress()};
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+$("save").onclick=()=>{
+ const page=$("page").value.trim(),revision=$("rev").value.trim();
+ if(!page||!revision){toast("请先填写页面和修订");return}
+ let items={};for(let [id,{s,t}] of fields)items[id]={status:s.value,note:t.value};
+ let data={format:DB.guide.format,criteriaSha256:DB.guide.criteriaSha256,page,revision,items};
+ const a=el("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+ a.download=("review-"+page+"-"+revision).replace(/[^\w\u4e00-\u9fff.-]+/g,"_").slice(0,120)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);dirty=false;toast("已请求导出，请确认本地文件已保存")
+};
+$("open").onclick=()=>$("file").click();
+$("file").onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value="";
+ try{
+ if(f.size>2*1024*1024)throw Error("记录超过 2 MB");
+ const data=JSON.parse(await f.text());
+ if(data.format!==DB.guide.format||data.criteriaSha256!==DB.guide.criteriaSha256||typeof data.page!=="string"||typeof data.revision!=="string"||!data.page.trim()||!data.revision.trim()||Object.keys(data.items).length!==fields.size)throw Error("记录版本或页面信息不匹配");
+ for(let id of fields.keys()){let r=data.items[id];if(!r||typeof r.status!=="string"||!Object.hasOwn(states,r.status)||typeof r.note!=="string")throw Error("评审项无效")}
+ if(dirty&&!confirm("当前有未导出的修改，确认用导入文件替换吗？"))return;
+ $("page").value=data.page;$("rev").value=data.revision;for(let [id,{s,t}] of fields){s.value=data.items[id].status;t.value=data.items[id].note}
+ dirty=false;progress();toast("已读入评审记录")
+ }catch(err){toast("无法导入 · "+err.message)}
+};
+const searchText=new Map([...DB.rules,...DB.routes].map(r=>[r,Object.values(r).join(" ").toLowerCase()]));
+progress();switchMode("tools");
+</script></body></html>

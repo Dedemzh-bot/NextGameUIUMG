@@ -1,0 +1,189 @@
+[
+  {
+    "id": "intake",
+    "group": "设计",
+    "title": "原图与需求分析",
+    "use": "只有截图、文字或零散标注",
+    "input": "原始参考、范围、任务标识与目标状态",
+    "output": "角色分析与待审需求 0.1",
+    "limit": "先确认需求与取证缺口。角色报告只对绑定的版本有效。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/analyze-nextgame-ui-requirements/SKILL.md",
+    "command": ""
+  },
+  {
+    "id": "contract",
+    "group": "设计",
+    "title": "结构化合同接收",
+    "use": "设计意图和模块已经确定",
+    "input": "包含版本、状态、交互和资产边界的设计合同",
+    "output": "经校验的需求草案 0.2",
+    "limit": "保留锁定的设计决定。修改缺项后建立新修订。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/receive-nextgame-design/SKILL.md",
+    "command": ""
+  },
+  {
+    "id": "reverse",
+    "group": "设计",
+    "title": "现有界面逆向",
+    "use": "把已有 UMG 还原为可编辑的设计原型",
+    "input": "当前控件树、实际使用状态和参考画面",
+    "output": "分页面的原型与隐藏状态清单",
+    "limit": "区分当前证据和推断，Figma 写入需要对应任务授权。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/reverse-nextgame-umg/SKILL.md",
+    "command": ""
+  },
+  {
+    "id": "spec",
+    "group": "设计",
+    "title": "规范与配方",
+    "use": "选择设计模块、版本和布局约束",
+    "input": "模块 ID、配方和本页需要确认的设计决定",
+    "output": "参数目录、规则与解析结果",
+    "limit": "使用已登记参数。Draft 数值仅供预览。",
+    "source": "Tools/NextGameUIDesign/AI_ENTRY.md",
+    "command": "python -B -X utf8 Tools/NextGameUIDesign/tools/resolve_ui_spec.py catalog"
+  },
+  {
+    "id": "style",
+    "group": "美术",
+    "title": "风格与参数",
+    "use": "从参考样式选择风格、组件和版式",
+    "input": "精确风格版本、组件词汇与尺寸策略",
+    "output": "风格分析、模块及参数包",
+    "limit": "确认页面采用的具体版本。预览参数不会自动应用到资产。",
+    "source": "Tools/NextGameUIArt/AI_ENTRY.md",
+    "command": "python -B -X utf8 Tools/NextGameUIArt/tools/art_tool.py spec catalog --catalog-version 1.7.0"
+  },
+  {
+    "id": "create",
+    "group": "美术",
+    "title": "创作与切图交接",
+    "use": "准备单层创作请求或确认设计切图",
+    "input": "源图、状态、标注与获准的切图计划",
+    "output": "创作请求、切图清单和资源交接包",
+    "limit": "图层、命名与九宫保护范围必须有来源。",
+    "source": "Tools/NextGameUIArt/data/design-toolchain-README.md",
+    "command": "python -B -X utf8 Tools/NextGameUIArt/tools/art_tool.py catalog"
+  },
+  {
+    "id": "figma",
+    "group": "美术",
+    "title": "Figma 适配",
+    "use": "读取页面层级、导出预览、准备标记",
+    "input": "明确的文件版本、节点、允许操作范围",
+    "output": "节点快照、预览或标记回执",
+    "limit": "需要 Figma 宿主。离线工作台不会连接或修改在线文件。",
+    "source": "Tools/NextGameUIArt/tools/figma-art-adapter.md",
+    "command": ""
+  },
+  {
+    "id": "resource",
+    "group": "资源",
+    "title": "资源分类与图集",
+    "use": "将已核对的资源准备为可交接的批次",
+    "input": "PNG、项目分类、稳定命名与图集基线",
+    "output": "图集、清单、资源标识和导入回执",
+    "limit": "工作台仅提供离线审阅。正式导入需要本地配置及引擎。",
+    "source": "Tools/UIResourceImport/README.md",
+    "command": "python -B -X utf8 Tools/UIResourceImport/ui_resources.py --help"
+  },
+  {
+    "id": "library",
+    "group": "资源",
+    "title": "公共组件联查",
+    "use": "按精确键核对设计、单项控件与资源",
+    "input": "已登记的组件键，可追加同一来源的历史材料",
+    "output": "组件身份、复用资格和缺失证据",
+    "limit": "已映射只表示身份匹配。候选组件仍要经过完整制作审查。",
+    "source": "Tools/NextGameUIArt/data/production-tools-README.md",
+    "command": "python -B -X utf8 nextgame_ui.py component currency"
+  },
+  {
+    "id": "build",
+    "group": "UMG",
+    "title": "制作与引擎核验",
+    "use": "根据已接受的需求构建或更新 UMG",
+    "input": "已接受需求、构建视图、Bundle、Layout 和范围授权",
+    "output": "控件、编译保存记录和实际读回",
+    "limit": "历史任务先检查执行前缀。结构校验不能替代实机观察。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/build-nextgame-umg/SKILL.md",
+    "command": ""
+  },
+  {
+    "id": "refine",
+    "group": "UMG",
+    "title": "美术精修",
+    "use": "对已接受的界面调整呈现效果",
+    "input": "目标 Widget、资源交接包、现状与允许修改的范围",
+    "output": "调整计划、变化记录与渲染证据",
+    "limit": "受保护的绑定、交互与运行时逻辑保持原状。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/refine-nextgame-ui-art/SKILL.md",
+    "command": ""
+  },
+  {
+    "id": "artbook",
+    "group": "交付",
+    "title": "增量美术交付",
+    "use": "合并设计清单、图像变化和人工备注",
+    "input": "新旧清单、基线校验记录与人工副本",
+    "output": "工作簿、备注和逐页更新回执",
+    "limit": "用页面与资源键对齐。生成到新目录，保留人工原件。",
+    "source": "Tools/NextGameUIArt/data/production-tools-README.md",
+    "command": "python -B -X utf8 Tools/NextGameUIArt/tools/art_tool.py delivery --help"
+  },
+  {
+    "id": "document",
+    "group": "交付",
+    "title": "程序交接",
+    "use": "汇总已验证界面的程序接入资料",
+    "input": "匹配绑定的最终读回和独立接受记录",
+    "output": "程序交接数据、DOCX 与逐页渲染证据",
+    "limit": "技术完成后还须核对结果接受与交接范围。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/document-nextgame-umg/SKILL.md",
+    "command": ""
+  },
+  {
+    "id": "template",
+    "group": "交付",
+    "title": "界面说明模板",
+    "use": "依据项目模板编写说明文档",
+    "input": "界面范围、接入对象和程序需要的证据",
+    "output": "按模板组织的界面说明",
+    "limit": "套用模板不会生成或替代验收凭证。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/artifact-template-nextgame-umg/SKILL.md",
+    "command": ""
+  },
+  {
+    "id": "resume",
+    "group": "维护",
+    "title": "任务诊断与续接",
+    "use": "确认中断点和后续凭证",
+    "input": "明确任务目录，多个修订时指定索引或检查点",
+    "output": "当前阶段、已写入内容、待补证据和下一步",
+    "limit": "先核对修订，避免再次创建已存在的资产。",
+    "source": "Tools/NextGameUIArt/data/production-tools-README.md",
+    "command": "python -B -X utf8 nextgame_ui.py task \"任务目录\""
+  },
+  {
+    "id": "doctor",
+    "group": "维护",
+    "title": "跨包诊断",
+    "use": "确认源码版本、消费端锁和公共库状态",
+    "input": "当前工具组的四个包目录，可另行指定安装副本",
+    "output": "身份与路由报告、错误和待核实项",
+    "limit": "此处不会修改消费端锁，也不会安装插件。",
+    "source": "Tools/NextGameUIArt/data/toolchain-doctor-README.md",
+    "command": "python -B -X utf8 nextgame_ui.py doctor"
+  },
+  {
+    "id": "governance",
+    "group": "维护",
+    "title": "规范维护",
+    "use": "变更规则、版本和适用范围",
+    "input": "明确的问题来源、已有规则、受影响对象和回退点",
+    "output": "变更记录与受影响的索引",
+    "limit": "通过对应权威入口调整，历史修订不自动迁移。",
+    "source": "Tools/CodexMarketplace/plugins/nextgame-ui/skills/maintain-nextgame-ui-spec/SKILL.md",
+    "command": "python -B -X utf8 nextgame_ui.py rules design NG-UI-GOV-010"
+  }
+]

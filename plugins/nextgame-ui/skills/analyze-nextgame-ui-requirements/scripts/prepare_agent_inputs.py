@@ -17,12 +17,11 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, NamedTuple, Sequence
 
 from _contract_common import (
     ASSETS_ROOT,
     canonical_sha256,
-    collect_canonical_ids,
     issue,
     load_json,
     result,
@@ -265,73 +264,57 @@ def _walk_keys(value: Any, path: str = "$") -> Iterable[tuple[str, str]]:
             yield from _walk_keys(child, f"{path}[{index}]")
 
 
-def _all_strings(value: Any) -> Iterable[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for child in value.values():
-            yield from _all_strings(child)
-    elif isinstance(value, list):
-        for child in value:
-            yield from _all_strings(child)
+class _ProjectionSource(NamedTuple):
+    context: dict[str, Any]
+    ids: set[str]
+    digest: str
 
 
-def _reference_values(value: Any, known_ids: set[str]) -> set[str]:
-    refs: set[str] = set()
-    if isinstance(value, dict):
-        for key, child in value.items():
-            if key in known_ids:
-                refs.add(key)
-            if key in CANONICAL_REFERENCE_KEYS:
-                if isinstance(child, str):
-                    refs.add(child)
-                elif isinstance(child, list):
-                    refs.update(item for item in child if isinstance(item, str))
-            refs.update(_reference_values(child, known_ids))
-    elif isinstance(value, list):
-        for child in value:
-            refs.update(_reference_values(child, known_ids))
-    return refs
-
-
-def _canonical_id_counts(value: Any, counts: dict[str, int] | None = None) -> dict[str, int]:
-    """Count canonical definitions without collapsing duplicate ``id`` values."""
-
-    if counts is None:
-        counts = {}
-    if isinstance(value, dict):
-        identifier = value.get("id")
-        if isinstance(identifier, str) and not identifier.startswith("local-"):
-            counts[identifier] = counts.get(identifier, 0) + 1
-        for child in value.values():
-            _canonical_id_counts(child, counts)
-    elif isinstance(value, list):
-        for child in value:
-            _canonical_id_counts(child, counts)
-    return counts
-
-
-def _unknown_reference_like_keys(value: Any) -> set[str]:
-    """Reject new reference-shaped fields until projection semantics are reviewed."""
-
+def _index_context(value: Any, base_ids: set[str] | None = None) -> tuple[set[str], set[str]]:
+    """Index a base or its exact record subset once, without a set per JSON node."""
+    definitions: set[str] = set()
+    references: set[str] = set()
+    duplicates: set[str] = set()
     unknown: set[str] = set()
-    if isinstance(value, dict):
-        for key, child in value.items():
-            reference_like = key.endswith(("Id", "Ids", "Refs"))
-            if (
-                reference_like
-                and key not in CANONICAL_REFERENCE_KEYS
-                and key not in NONCANONICAL_REFERENCE_LIKE_KEYS
-            ):
-                unknown.add(key)
-            unknown.update(_unknown_reference_like_keys(child))
-    elif isinstance(value, list):
-        for child in value:
-            unknown.update(_unknown_reference_like_keys(child))
-    return unknown
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, dict):
+            identifier = item.get("id")
+            if isinstance(identifier, str) and not identifier.startswith("local-"):
+                if identifier in definitions:
+                    duplicates.add(identifier)
+                definitions.add(identifier)
+            for key, child in item.items():
+                # The base needs typed references, including unknown destinations.
+                # A projection additionally protects IDs in arbitrary keys and text.
+                if base_ids is not None:
+                    if key in base_ids:
+                        references.add(key)
+                elif key in CANONICAL_REFERENCE_KEYS:
+                    if isinstance(child, str):
+                        references.add(child)
+                    elif isinstance(child, list):
+                        references.update(entry for entry in child if isinstance(entry, str))
+                elif key.endswith(("Id", "Ids", "Refs")) and key not in NONCANONICAL_REFERENCE_LIKE_KEYS:
+                    unknown.add(key)
+                pending.append(child)
+        elif base_ids is not None and isinstance(item, str) and item in base_ids:
+            references.add(item)
+    if unknown:
+        raise AgentInputError(
+            "normalized context contains unreviewed reference-like fields: " + ", ".join(sorted(unknown))
+        )
+    if duplicates:
+        raise AgentInputError(
+            "normalized context contains duplicate canonical ids: " + ", ".join(sorted(duplicates)[:16])
+        )
+    return definitions, references
 
 
-def _validate_authoritative_context(context: Any, request: dict[str, Any]) -> None:
+def _validate_authoritative_context(context: Any, request: dict[str, Any]) -> _ProjectionSource:
     if not isinstance(context, dict):
         raise AgentInputError("normalized context must be an object")
     missing = sorted(CONTEXT_REQUIRED_KEYS - set(context))
@@ -370,30 +353,14 @@ def _validate_authoritative_context(context: Any, request: dict[str, Any]) -> No
             "normalized context sections must contain objects: "
             + ", ".join(non_object_sections)
         )
-    unknown_reference_keys = sorted(_unknown_reference_like_keys(context))
-    if unknown_reference_keys:
-        raise AgentInputError(
-            "normalized context contains unreviewed reference-like fields: "
-            + ", ".join(unknown_reference_keys)
-        )
-    duplicate_ids = sorted(
-        identifier
-        for identifier, count in _canonical_id_counts(context).items()
-        if count > 1
-    )
-    if duplicate_ids:
-        raise AgentInputError(
-            "normalized context contains duplicate canonical ids: "
-            + ", ".join(duplicate_ids[:16])
-        )
-    canonical_ids = collect_canonical_ids(context)
-    dangling = sorted(_reference_values(context, canonical_ids) - canonical_ids)
+    canonical_ids, references = _index_context(context)
+    dangling = sorted(references - canonical_ids)
     if dangling:
         raise AgentInputError(
             "normalized context contains dangling canonical references: "
             + ", ".join(dangling[:16])
         )
-    canonical_sha256(context)
+    return _ProjectionSource(context, canonical_ids, canonical_sha256(context))
 
 
 def _context_fallback_reason(context: dict[str, Any], role: str) -> str | None:
@@ -437,6 +404,17 @@ def build_context_projection(
     base_file_sha256: str,
     profile: str | None = None,
 ) -> tuple[dict[str, Any], str, str | None]:
+    # Callers own the returned nested records. Only internal, read-only consumers
+    # may share them with this validated in-memory source.
+    source = _validate_authoritative_context(context, request)
+    projected, mode, reason = _project_source(source, role, profile)
+    return copy.deepcopy(projected), mode, reason
+
+
+def _project_source(
+    source: _ProjectionSource, role: str, profile: str | None,
+) -> tuple[dict[str, Any], str, str | None]:
+    context = source.context
     if role not in CONTEXT_ROLES:
         raise AgentInputError(f"role does not accept normalized context: {role}")
     if profile is None:
@@ -444,7 +422,6 @@ def build_context_projection(
     is_v2 = role in FOCUSED_ROLES and profile == focused_profile(role, "v2")
     if not is_v2 and profile != ROLE_PROFILE[role]:
         raise AgentInputError(f"unsupported projection profile for {role}: {profile}")
-    _validate_authoritative_context(context, request)
     fallback_reason = _context_fallback_reason(context, role)
     selected = context
     if is_v2 and fallback_reason is None:
@@ -452,7 +429,7 @@ def build_context_projection(
         narrowed, fallback_reason = narrow(context, role)
         if narrowed is not None:
             selected = narrowed
-    projected = copy.deepcopy(selected)
+    projected = selected.copy()
     if not is_v2 and fallback_reason is None:
         projected.pop("firstRoundTrace", None)
         if role not in KEEP_PLANNED_ASSETS:
@@ -461,15 +438,11 @@ def build_context_projection(
             projected.pop("reuseCandidates", None)
 
     if fallback_reason is None:
-        base_ids = collect_canonical_ids(context)
-        projected_ids = collect_canonical_ids(projected)
-        referenced_base_ids = {
-            value for value in _all_strings(projected) if value in base_ids
-        } | _reference_values(projected, base_ids)
+        projected_ids, referenced_base_ids = _index_context(projected, source.ids)
         dangling = sorted(referenced_base_ids - projected_ids)
         if dangling:
             fallback_reason = "dangling-canonical-references:" + ",".join(dangling[:16])
-            projected = copy.deepcopy(context)
+            projected = context.copy()
 
     mode = "full-fallback" if fallback_reason else "projected"
     projected["contextKind"] = "normalized-role-projection"
@@ -484,7 +457,7 @@ def build_context_projection(
         "agentRole": role,
         "profile": profile,
         "mode": mode,
-        "baseContextCanonicalSha256": canonical_sha256(context),
+        "baseContextCanonicalSha256": source.digest,
         "omittedSections": (
             []
             if mode == "full-fallback"
@@ -498,7 +471,7 @@ def build_context_projection(
     }
     if is_v2 and mode == "projected":
         from focused_projection import deferred_records
-        deferred = deferred_records(context, projected)
+        deferred = deferred_records(context, projected, kept=projected_ids)
         if deferred:
             projected["projection"]["deferredRecords"] = deferred
             projected["notice"] += (
@@ -580,7 +553,7 @@ def _validate_registry_shortlist_attachment(
         artifact.get("request"),
         registry_path=Path(registry_sources[0]["path"]),
     )
-    if artifact != expected:
+    if canonical_sha256(artifact) != canonical_sha256(expected):
         return "Registry shortlist differs from a fresh projection of its bound immutable Registry source."
     return None
 
@@ -858,23 +831,19 @@ def validate_role_packet(
                 base_path.relative_to(request_root.resolve())
                 projected = load_json(context_path)
                 base = load_json(base_path)
-                rebuilt, mode, _ = build_context_projection(
-                    base,
-                    request,
-                    str(role),
-                    base_context_ref=request_relative(request_root, base_path),
-                    base_file_sha256=sha256_file(base_path),
-                    profile=context_binding["profile"],
-                )
+                # Validation always reads and checks the external source again.
+                source = _validate_authoritative_context(base, request)
+                rebuilt, mode, _ = _project_source(source, str(role), context_binding["profile"])
+                projection_digest = canonical_sha256(projected)
                 expected_context_binding = {
                     "ref": context_binding["ref"],
                     "fileSha256": sha256_file(context_path),
-                    "canonicalSha256": canonical_sha256(projected),
-                    "baseContextCanonicalSha256": canonical_sha256(base),
+                    "canonicalSha256": projection_digest,
+                    "baseContextCanonicalSha256": source.digest,
                     "profile": rebuilt["projection"]["profile"],
                     "mode": mode,
                 }
-                if projected != rebuilt:
+                if projection_digest != canonical_sha256(rebuilt):
                     errors.append(issue("packet.context_projection", "$.context.ref", "Role projection differs from deterministic projection or fallback."))
                 if context_binding != expected_context_binding:
                     errors.append(issue("packet.context_binding", "$.context", "Role context hashes, profile, or mode are stale."))
@@ -906,101 +875,96 @@ def validate_role_packet(
                 path = resolve_request_ref(request_root, binding.get("ref", ""))
                 if not path.is_file() or binding.get("sha256") != sha256_file(path):
                     errors.append(issue("packet.input_binding", f"$.{field}[{index}]", "Bound input is missing or its hash changed."))
-                elif field == "attachedInputs" and binding.get("kind") == "registry-shortlist":
-                    shortlist_problem = _validate_registry_shortlist_attachment(load_json(path), request)
-                    if shortlist_problem is not None:
-                        errors.append(
-                            issue(
-                                "packet.registry_shortlist",
-                                f"$.{field}[{index}]",
-                                shortlist_problem,
-                            )
-                        )
-                if path.is_file() and path.suffix.lower() == ".json":
-                    try:
-                        attached_json = load_json(path)
-                        if field == "additionalInputs" and kind == "review-view":
-                            expected_review_profile = ROLE_TO_PROFILE.get(str(role))
-                            if not isinstance(attached_json, dict) or attached_json.get("agentRole") != role:
-                                errors.append(
-                                    issue(
-                                        "packet.review_view_role_binding",
-                                        f"$.{field}[{index}]::$.agentRole",
-                                        "Review View agentRole must exactly match the packet agentRole.",
-                                    )
-                                )
-                            if (
-                                not isinstance(attached_json, dict)
-                                or attached_json.get("profile") != expected_review_profile
-                            ):
-                                errors.append(
-                                    issue(
-                                        "packet.review_view_profile_binding",
-                                        f"$.{field}[{index}]::$.profile",
-                                        "Review View profile must exactly match the canonical profile for the packet agentRole.",
-                                    )
-                                )
-                            if review_draft is None or review_draft_file_sha256 is None:
-                                errors.append(
-                                    issue(
-                                        "packet.review_view_authority",
-                                        f"$.{field}[{index}]",
-                                        "Review View validation requires the external immutable full Draft.",
-                                    )
-                                )
-                            else:
-                                review_validation = validate_review_view(
-                                    attached_json,
-                                    source_draft=review_draft,
-                                    request=request,
-                                    source_draft_file_sha256=review_draft_file_sha256,
-                                    schema=load_json(REVIEW_VIEW_SCHEMA),
-                                )
-                                if not review_validation["valid"]:
-                                    nested_codes = sorted(
-                                        {item["code"] for item in review_validation["errors"]}
-                                    )
-                                    errors.append(
-                                        issue(
-                                            "packet.review_view_invalid",
-                                            f"$.{field}[{index}]",
-                                            f"Review View failed deterministic validation: {nested_codes}.",
-                                        )
-                                    )
-                        if field == "additionalInputs" and kind == "coverage-evidence":
-                            coverage_problem = _validate_coverage_evidence_attachment(
-                                attached_json,
-                                request,
-                            )
-                            if coverage_problem is not None:
-                                errors.append(
-                                    issue(
-                                        "packet.coverage_evidence_invalid",
-                                        f"$.{field}[{index}]",
-                                        coverage_problem,
-                                    )
-                                )
-                        forbidden_in_input = [
-                            (key, key_path)
-                            for key, key_path in _walk_keys(attached_json)
-                            if key in FORBIDDEN_PACKET_KEYS
-                        ]
-                        for forbidden_key, forbidden_path in forbidden_in_input:
+                    continue
+                # Every admitted binding has a JSON contract, regardless of its filename.
+                try:
+                    attached_json = load_json(path)
+                    if field == "attachedInputs" and kind == "registry-shortlist":
+                        shortlist_problem = _validate_registry_shortlist_attachment(attached_json, request)
+                        if shortlist_problem is not None:
+                            errors.append(issue("packet.registry_shortlist", f"$.{field}[{index}]", shortlist_problem))
+                    if field == "additionalInputs" and kind == "review-view":
+                        expected_review_profile = ROLE_TO_PROFILE.get(str(role))
+                        if not isinstance(attached_json, dict) or attached_json.get("agentRole") != role:
                             errors.append(
                                 issue(
-                                    "packet.bound_history_forbidden",
-                                    f"$.{field}[{index}]::{forbidden_path}",
-                                    f"Bound input contains forbidden history/model field: {forbidden_key}",
+                                    "packet.review_view_role_binding",
+                                    f"$.{field}[{index}]::$.agentRole",
+                                    "Review View agentRole must exactly match the packet agentRole.",
                                 )
                             )
-                    except (OSError, json.JSONDecodeError):
+                        if (
+                            not isinstance(attached_json, dict)
+                            or attached_json.get("profile") != expected_review_profile
+                        ):
+                            errors.append(
+                                issue(
+                                    "packet.review_view_profile_binding",
+                                    f"$.{field}[{index}]::$.profile",
+                                    "Review View profile must exactly match the canonical profile for the packet agentRole.",
+                                )
+                            )
+                        if review_draft is None or review_draft_file_sha256 is None:
+                            errors.append(
+                                issue(
+                                    "packet.review_view_authority",
+                                    f"$.{field}[{index}]",
+                                    "Review View validation requires the external immutable full Draft.",
+                                )
+                            )
+                        else:
+                            review_validation = validate_review_view(
+                                attached_json,
+                                source_draft=review_draft,
+                                request=request,
+                                source_draft_file_sha256=review_draft_file_sha256,
+                                schema=load_json(REVIEW_VIEW_SCHEMA),
+                            )
+                            if not review_validation["valid"]:
+                                nested_codes = sorted(
+                                    {item["code"] for item in review_validation["errors"]}
+                                )
+                                errors.append(
+                                    issue(
+                                        "packet.review_view_invalid",
+                                        f"$.{field}[{index}]",
+                                        f"Review View failed deterministic validation: {nested_codes}.",
+                                    )
+                                )
+                    if field == "additionalInputs" and kind == "coverage-evidence":
+                        coverage_problem = _validate_coverage_evidence_attachment(
+                            attached_json,
+                            request,
+                        )
+                        if coverage_problem is not None:
+                            errors.append(
+                                issue(
+                                    "packet.coverage_evidence_invalid",
+                                    f"$.{field}[{index}]",
+                                    coverage_problem,
+                                )
+                            )
+                    forbidden_in_input = [
+                        (key, key_path)
+                        for key, key_path in _walk_keys(attached_json)
+                        if key in FORBIDDEN_PACKET_KEYS
+                    ]
+                    for forbidden_key, forbidden_path in forbidden_in_input:
                         errors.append(
                             issue(
-                                "packet.bound_json_invalid",
-                                f"$.{field}[{index}]",
-                                "A bound .json input must contain valid JSON.",
+                                "packet.bound_history_forbidden",
+                                f"$.{field}[{index}]::{forbidden_path}",
+                                f"Bound input contains forbidden history/model field: {forbidden_key}",
                             )
                         )
+                except (OSError, json.JSONDecodeError):
+                    errors.append(
+                        issue(
+                            "packet.bound_json_invalid",
+                            f"$.{field}[{index}]",
+                            "A bound role input must contain valid JSON.",
+                        )
+                    )
         additional_kinds = [
             item.get("kind")
             for item in packet.get("additionalInputs", [])
@@ -1094,6 +1058,8 @@ def prepare_packets(
             "role attachments name unknown roles: " + ", ".join(unknown_attachment_roles)
         )
     for attachment_role, bindings in role_attachments.items():
+        if len({kind for kind, _ in bindings}) != len(bindings):
+            raise AgentInputError(f"attached input kinds must be unique for role {attachment_role}")
         allowed_kinds = ROLE_ATTACHMENT_KINDS.get(attachment_role, set())
         for kind, _ in bindings:
             if kind not in allowed_kinds:
@@ -1101,7 +1067,7 @@ def prepare_packets(
                     f"attachment kind {kind!r} is not allowed for role {attachment_role}"
                 )
 
-    base_context: dict[str, Any] | None = None
+    source: _ProjectionSource | None = None
     base_context_ref: str | None = None
     base_context_file_sha: str | None = None
     if context_path is not None:
@@ -1110,7 +1076,8 @@ def prepare_packets(
         loaded_context = load_json(context_path)
         if not isinstance(loaded_context, dict):
             raise AgentInputError("normalized context must be an object")
-        base_context = loaded_context
+        if any(role in CONTEXT_ROLES for role in roles):
+            source = _validate_authoritative_context(loaded_context, request)
         base_context_ref = request_relative(request_root, context_path)
         base_context_file_sha = sha256_file(context_path)
 
@@ -1133,39 +1100,63 @@ def prepare_packets(
     if coverage_evidence is not None:
         coverage_evidence = coverage_evidence.resolve()
         shared_additional.append(_binding(request_root, coverage_evidence, "coverage-evidence"))
-    shared_attachments: list[dict[str, str]] = []
     bound_role_attachments = {
         role: [_binding(request_root, path.resolve(), kind) for kind, path in bindings]
         for role, bindings in role_attachments.items()
     }
 
+    # Preflight all destinations before the first write, including sibling directories.
+    # Keep the original evidence and the actual findings paths independent of this batch.
+    packet_paths = {role: output_dir / f"{role}.json" for role in roles}
+    projection_paths = {
+        role: output_dir.parent / "contexts" / "roles" / f"{role}.json"
+        for role in roles if role in CONTEXT_ROLES
+    }
+    review_paths = {
+        role: output_dir.parent / "review-views" / f"{role}.review-view.json"
+        for role in roles if role in REVIEW_ROLES
+    }
+    summary_path = output_dir / "agent-input-summary.json"
+    protected = {path.resolve() for path in (
+        request_path, context_path, draft_requirement, coverage_evidence, role_cards_path, packet_schema_path,
+    ) if path is not None}
+    protected.update(path.resolve() for bindings in role_attachments.values() for _, path in bindings)
+    for item in request["sources"]:
+        if item["locatorKind"] == "local-file":
+            protected.add(Path(item["path"]).resolve())
+        elif item["locatorKind"] == "unreal-object":
+            protected.add((request_root / item["snapshotPath"]).resolve())
+    for target in (
+        *packet_paths.values(), *projection_paths.values(), *review_paths.values(), summary_path,
+        *(request_root / "findings" / f"{role}.json" for role in roles),
+    ):
+        resolved = target.resolve()
+        if not resolved.is_relative_to(request_root) or resolved != target:
+            raise AgentInputError(f"role output must stay inside the request without redirection: {target}")
+        if resolved in protected or resolved.is_dir():
+            raise AgentInputError(f"role output conflicts with an input, directory or another output: {target}")
+        protected.add(resolved)
+
     packet_records: list[dict[str, Any]] = []
     context_total = 0
     packet_total = 0
-    projection_dir = output_dir.parent / "contexts" / "roles"
-    review_view_dir = output_dir.parent / "review-views"
     review_view_total = 0
     review_view_records: list[dict[str, Any]] = []
     for role in roles:
         context_binding: dict[str, Any] | None = None
         context_record: dict[str, Any] | None = None
         if role in CONTEXT_ROLES:
-            assert base_context is not None and base_context_ref is not None and base_context_file_sha is not None
-            projected, mode, fallback_reason = build_context_projection(
-                base_context,
-                request,
-                role,
-                base_context_ref=base_context_ref,
-                base_file_sha256=base_context_file_sha,
-                profile=focused_profile(role, focused_projection),
+            assert source is not None
+            projected, mode, fallback_reason = _project_source(
+                source, role, focused_profile(role, focused_projection)
             )
-            projected_path = projection_dir / f"{role}.json"
+            projected_path = projection_paths[role]
             atomic_write_json(projected_path, projected)
             context_binding = {
                 "ref": request_relative(request_root, projected_path),
                 "fileSha256": sha256_file(projected_path),
                 "canonicalSha256": canonical_sha256(projected),
-                "baseContextCanonicalSha256": canonical_sha256(base_context),
+                "baseContextCanonicalSha256": source.digest,
                 "profile": projected["projection"]["profile"],
                 "mode": mode,
             }
@@ -1190,7 +1181,7 @@ def prepare_packets(
                 requirement_schema_path=REQUIREMENT_SCHEMA,
                 view_schema_path=REVIEW_VIEW_SCHEMA,
             )
-            review_view_path = review_view_dir / f"{role}.review-view.json"
+            review_view_path = review_paths[role]
             atomic_write_json(review_view_path, review_view)
             role_additional.append(_binding(request_root, review_view_path, "review-view"))
             review_view_bytes = review_view_path.stat().st_size
@@ -1206,10 +1197,7 @@ def prepare_packets(
             role_additional.extend(
                 item for item in shared_additional if item["kind"] == "coverage-evidence"
             )
-        attached_inputs = [*shared_attachments, *bound_role_attachments.get(role, [])]
-        attachment_kinds = [item["kind"] for item in attached_inputs]
-        if len(attachment_kinds) != len(set(attachment_kinds)):
-            raise AgentInputError(f"attached input kinds must be unique for role {role}")
+        attached_inputs = bound_role_attachments.get(role, [])
         packet = build_role_packet(
             request_root=request_root,
             request_path=request_path,
@@ -1221,7 +1209,7 @@ def prepare_packets(
             additional_inputs=role_additional,
             attached_inputs=attached_inputs,
         )
-        packet_path = output_dir / f"{role}.json"
+        packet_path = packet_paths[role]
         atomic_write_json(packet_path, packet)
         validation = validate_role_packet(
             packet,
@@ -1306,7 +1294,6 @@ def prepare_packets(
             "tokenStatus": "N/A-platform-counters-unavailable",
         },
     }
-    summary_path = output_dir / "agent-input-summary.json"
     atomic_write_json(summary_path, summary)
     return {**summary, "summaryRef": request_relative(request_root, summary_path)}
 

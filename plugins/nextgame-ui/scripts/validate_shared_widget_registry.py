@@ -59,16 +59,27 @@ def compute_reuse_contract_sha256(entry: dict[str, Any]) -> str:
     return canonical_sha256(material)
 
 
-def resolve_registry_artifact_path(registry_path: Path, raw_path: str) -> Path:
+def resolve_registry_artifact_path(registry_path: Path, raw_path: str, *, evidence_root: Path | None = None) -> Path:
     """Resolve project-relative registry evidence without assuming the process CWD."""
 
     candidate = Path(raw_path)
+    if evidence_root is not None:
+        root = evidence_root.resolve()
+        target = (root / candidate).resolve()
+        if candidate.anchor or ".." in candidate.parts or not target.is_relative_to(root):
+            raise ValueError(f"Registry evidence escapes explicit project: {candidate}")
+        return target
     if candidate.is_absolute():
         return candidate.resolve()
     resolved_registry = registry_path.resolve()
     for parent in (resolved_registry.parent, *resolved_registry.parents):
         if (parent / "NextGame.uproject").is_file():
             return (parent / candidate).resolve()
+    # A standalone tool workspace has the same canonical source layout but no UE project.
+    location = Path("Tools/CodexMarketplace/plugins/nextgame-ui/assets/shared-widget-registry.json")
+    if resolved_registry.parts[-len(location.parts):] == location.parts:
+        root = resolved_registry.parents[len(location.parts) - 1]
+        return resolve_registry_artifact_path(registry_path, raw_path, evidence_root=root)
     return (resolved_registry.parent / candidate).resolve()
 
 
@@ -679,6 +690,7 @@ def validate_registry(
     *,
     registry_path: Path | None = None,
     check_linked_files: bool = False,
+    evidence_root: Path | None = None,
 ) -> dict[str, Any]:
     errors = validate_schema_instance(registry, schema)
     warnings: list[dict[str, str]] = []
@@ -905,7 +917,8 @@ def validate_registry(
                                 if registry_path is None:
                                     errors.append(issue("registry.extension_slot_migration_registry_path", f"{base}.extensionSlotMigration.reportPath", "Linked migration evidence validation requires the registry file path."))
                                 else:
-                                    report_path = resolve_registry_artifact_path(registry_path, str(migration.get("reportPath", "")))
+                                    report_path = resolve_registry_artifact_path(
+                                        registry_path, str(migration.get("reportPath", "")), evidence_root=evidence_root)
                                     if not report_path.is_file():
                                         errors.append(issue("registry.extension_slot_migration_report", f"{base}.extensionSlotMigration.reportPath", f"Verified migration report does not exist: {report_path}."))
                                     else:

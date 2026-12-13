@@ -165,14 +165,14 @@ def narrow(context: dict, role: str) -> tuple[dict | None, str | None]:
     by_subject = defaultdict(set)
     for key in candidate_claims:
         for subject in claims[key].get("subjectRefs", []):
-            by_subject[subject].add(key)
+            if subject in owner_of:
+                by_subject[owner_of[subject]].add(key)
     kept = set(roots)
     pending = deque(roots)
     while pending:
         row = records[pending.popleft()]
         targets = {owner_of[key] for key in _strings(row) if key in owner_of}
-        for key in collect_canonical_ids(row):
-            targets.update(by_subject.get(key, ()))
+        targets.update(by_subject.get(row["id"], ()))
         for key in targets - kept:
             kept.add(key)
             pending.append(key)
@@ -182,9 +182,10 @@ def narrow(context: dict, role: str) -> tuple[dict | None, str | None]:
     return result, None
 
 
-def deferred_records(context: dict, projected: dict) -> dict:
+def deferred_records(context: dict, projected: dict, *, kept: set[str] | None = None) -> dict:
     """A role can request wider evidence when a deferred subject matters."""
-    kept = collect_canonical_ids(projected)
+    if kept is None:
+        kept = collect_canonical_ids(projected)
     deferred = {}
     for section in FILTERED:
         rows = [row for row in context[section] if row["id"] not in kept]

@@ -188,7 +188,7 @@ def validate_agent_findings(
                             base_file_sha256=sha256_file(base_path),
                             profile=projection.get("profile"),
                         )
-                        if context != rebuilt:
+                        if expected_context_digest != canonical_sha256(rebuilt):
                             errors.append(issue("findings.context_projection_stale", "$.contextDigest", "Projected context is not the deterministic projection of its bound authoritative context."))
                     except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
                         errors.append(issue("findings.context_projection_invalid", "$.contextDigest", str(error)))
